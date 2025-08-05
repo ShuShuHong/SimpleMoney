@@ -1,0 +1,1980 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <!-- 移除viewport meta标签 -->
+    <title>提成计算器</title>
+    <script src="js/html2canvas.min.js"></script>
+    <script>
+        // ... existing code ...
+        
+        // 导入汇总表格数据
+        function importSummaryTable() {
+            // 创建文件输入元素
+            const input = document.createElement('input');
+            input.type = 'file';
+            input.accept = '.txt';
+        
+            // 监听文件选择事件
+            input.addEventListener('change', function() {
+                const file = this.files[0];
+        
+                if (file) {
+                    const reader = new FileReader();
+        
+                    // 读取文件内容
+                    reader.onload = function(e) {
+                        const importtxt = e.target.result;
+                        console.log(importtxt);
+                        const startIndex = importtxt.indexOf('项目汇总表 - ');
+                        if (startIndex !== -1) {
+                            const endIndex = importtxt.indexOf('\n', startIndex);
+                            const importtitle = importtxt.slice(startIndex + '项目汇总表 - '.length, endIndex === -1 ? importtxt.length : endIndex);
+                            console.log(importtitle);
+                            // 覆盖多项目汇总标题并刷新DOM
+                            const summaryTitleElement = document.querySelector('.multi-project-summary .editable-title');
+                            if (summaryTitleElement) {
+                                summaryTitleElement.textContent = importtitle;
+                                saveSummaryTitle(importtitle);
+                            }
+                            // 定位'项目配置JSON数据:'后的内容
+                            const jsonStartIndex = importtxt.indexOf('项目配置JSON数据:');
+                            if (jsonStartIndex !== -1) {
+                                const jsonContent = importtxt.slice(jsonStartIndex + '项目配置JSON数据:'.length).trim();
+                                try {
+                                    const injson = JSON.parse(jsonContent);
+                                    console.log(injson);
+                                     // 清空多项目汇总表的条目
+                                    const tableBody = document.querySelector('#project-summary-table tbody');
+                                    if (tableBody) {
+                                        while (tableBody.firstChild) {
+                                             tableBody.removeChild(tableBody.firstChild);
+                                        }
+                                        console.log('已清除现有条目等待覆写。');
+                                    }
+                                    // 切换到单项目设置选项卡
+                                    switchTab('single-project', document.querySelector('.tab-btn[data-tab="single-project"]'));
+                                    // 遍历所有项目配置
+                                    Object.keys(injson).forEach((key, index) => {
+                                        setTimeout(() => {
+                                            const currentProject = injson[key];
+                                            // 填充项目标题
+                                            const titleInput = document.querySelector('#project-title');
+                                            if(titleInput) {
+                                                titleInput.value = key;
+                                                saveTitle(key);
+                                            }
+                                            // 填充单项目可编辑标题
+                                            const singleTitleElement = document.querySelector('.editable-title');
+                                            if(singleTitleElement) {
+                                                singleTitleElement.textContent = key;
+                                                saveTitle(key);
+                                            }
+                                            // 填充项目金额
+                                            const amountInput = document.querySelector('#project-amount');
+                                            if(amountInput) {
+                                                amountInput.value = currentProject.projectAmount;
+                                            }
+
+                                            // 填充制作成本
+                                            const productionCostInput = document.querySelector('#production-cost');
+                                            if(productionCostInput) {
+                                                productionCostInput.value = currentProject.productionCost;
+                                            }
+
+                                            // 填充税费扣除复选框
+                                            const taxDeductionInput = document.querySelector('#tax-deduction');
+                                            if(taxDeductionInput) {
+                                                taxDeductionInput.checked = currentProject.taxDeduction;
+                                            }
+
+                                            // 填充项目系数
+                                            const projectCoefficientInput = document.querySelector('#project-coefficient');
+                                            if(projectCoefficientInput) {
+                                                projectCoefficientInput.value = currentProject.projectCoefficient;
+                                            }
+
+                                            // 填充客户权重
+                                            const clientWeightInput = document.querySelector('#client-weight');
+                                            if(clientWeightInput) {
+                                                clientWeightInput.value = currentProject.clientWeight;
+                                            }
+
+                                            // 填充质量投诉复选框
+                                            const qualityComplaintInput = document.querySelector('#quality-complaint');
+                                            if(qualityComplaintInput) {
+                                                qualityComplaintInput.checked = currentProject.dynamicCoefficients.qualityComplaint;
+                                            }
+
+                                            // 填充客户表扬复选框
+                                            const clientPraiseInput = document.querySelector('#client-praise');
+                                            if(clientPraiseInput) {
+                                                clientPraiseInput.checked = currentProject.dynamicCoefficients.clientPraise;
+                                            }
+
+                                            // 填充追加订单复选框
+                                            const additionalOrderInput = document.querySelector('#additional-order');
+                                            if(additionalOrderInput) {
+                                                additionalOrderInput.checked = currentProject.dynamicCoefficients.additionalOrder;
+                                            }
+
+                                            // 填充速度奖金复选框
+                                            const speedBonusInput = document.querySelector('#speed-bonus');
+                                            if(speedBonusInput) {
+                                                speedBonusInput.checked = currentProject.dynamicCoefficients.speedBonus;
+                                            }
+
+                                            // 填充角色数据：勾选框、分子、分母
+                                            const roles = currentProject.roles;
+                                            Object.keys(roles).forEach(role => {
+                                                // 勾选框
+                                                const checkbox = document.querySelector(`#role-${role}`);
+                                                if(checkbox) checkbox.checked = roles[role].checked;
+                                                // 分子输入框
+                                                const numeratorInput = document.querySelector(`#role-${role}-numerator`);
+                                                if(numeratorInput) numeratorInput.value = roles[role].numerator;
+                                                // 分母输入框
+                                                const denominatorInput = document.querySelector(`#role-${role}-denominator`);
+                                                if(denominatorInput) denominatorInput.value = roles[role].denominator;
+                                            });
+
+                                            calculateCommission();
+                                            // 等待DOM更新完成后执行汇总（为避免异步冲突，每个项目间隔300ms）
+                                            setTimeout(() => {
+                                                addToProjectSummary();
+                                            }, 400);
+                                            const promptDiv = document.createElement('div');
+                                                promptDiv.textContent = '添加' + key + '项目完成';
+                                                promptDiv.style.position = 'fixed';
+                                                promptDiv.style.top = '50%';
+                                                promptDiv.style.left = '50%';
+                                                promptDiv.style.transform = 'translate(-50%, -50%)';
+                                                promptDiv.style.zIndex = '9999';
+                                                promptDiv.style.backgroundColor = 'rgba(0, 0, 0, 0.8)';
+                                                promptDiv.style.color = 'white';
+                                                promptDiv.style.padding = '15px 25px';
+                                                promptDiv.style.borderRadius = '8px';
+                                                promptDiv.style.fontSize = '18px';
+                                                document.body.appendChild(promptDiv);
+                                                setTimeout(() => {
+                                                    document.body.removeChild(promptDiv);
+                                                }, 1000);
+                                                console.log('项目' + key + '填充汇总表完成');
+                                        }, index * 500);
+                                    });
+                                    console.log('所有项目填充到汇总表完成');
+                                } catch (error) {
+                                    console.error('解析JSON数据时出错:', error);
+                                }
+                            } else {
+                                console.log('未找到项目配置JSON数据');
+                            }
+                        } else {
+                            console.log('未找到项目汇总表de title');
+                        }
+                    };
+        
+                    reader.readAsText(file);
+                } else {
+                    console.log('未选择文件');
+                }
+            });
+        
+            // 触发文件选择对话框
+            input.click();
+        }
+        
+        // ... existing code ...
+        </script>
+    <style>
+    /* new动画效果 */
+    @keyframes newAlert {
+        0% { transform: scale(1); opacity: 0.8; }
+        50% { transform: scale(1.2); opacity: 1; }
+        100% { transform: scale(1); opacity: 0.8; }
+    }
+    .tab-btn .new {
+        position: absolute;
+        top: -8px;
+        left: -8px;
+        background: #ff5722;
+        color: white;
+        padding: 2px 6px;
+        border-radius: 10px;
+        font-size: 12px;
+        animation: newAlert 1s infinite;
+    }
+    .delete-badge {
+        position: absolute;
+        top: -8px;
+        left: -8px;
+        background: #ff5722;
+        color: white;
+        padding: 2px 6px;
+        border-radius: 10px;
+        font-size: 12px;
+        animation: newAlert 1s infinite;
+    }
+    
+    /* 标签页样式 */
+    .tab-container {
+        margin-top: 20px;
+    }
+    .tab-nav {
+        display: flex;
+        margin-bottom: 15px;
+        border-bottom: 1px solid #ddd;
+    }
+    .tab-btn {
+        position: relative;
+        padding: 10px 20px;
+        background: none;
+        border: none;
+        cursor: pointer;
+        font-size: 16px;
+        color: #666;
+    }
+    .tab-btn {
+        padding: 10px 20px;
+        background: none;
+        border: none;
+        cursor: pointer;
+        font-size: 16px;
+        color: #666;
+    }
+    .tab-btn.active {
+        color: #4CAF50;
+        border-bottom: 2px solid #4CAF50;
+    }
+    .tab-content {
+        display: none;
+    }
+    .tab-content.active {
+        display: block;
+    }
+    .multi-project-summary {
+        background-color: white;
+        padding: 20px;
+        border-radius: 8px;
+        box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+    }
+    
+    #project-summary-table {
+        width: 100%;
+        border-collapse: collapse;
+    }
+    
+    #project-summary-table th, #project-summary-table td {
+        padding: 12px 15px;
+        text-align: left;
+        border-bottom: 1px solid #e0e0e0;
+    }
+    
+    #project-summary-table th {
+        background-color: #f5f5f5;
+        font-weight: bold;
+    }
+    
+    #project-summary-table tr:nth-child(even) {
+        background-color: #f9f9f9;
+    }
+    
+    #project-summary-table tr:hover {
+        background-color: #f1f1f1;
+    }
+        body {
+            font-family: 'Microsoft YaHei', sans-serif;
+            max-width: 800px;
+            margin: 0 auto;
+            padding: 20px;
+            background-color: #f5f5f5;
+        }
+        h1 {
+            color: #333;
+            text-align: center;
+        }
+        .calculator {
+            background-color: white;
+            padding: 20px;
+            border-radius: 8px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+        }
+        .input-group {
+            margin-bottom: 15px;
+        }
+        label {
+            display: block;
+            margin-bottom: 5px;
+            font-weight: bold;
+        }
+        input {
+            width: 100%;
+            padding: 8px;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+            box-sizing: border-box;
+            transition: all 0.3s ease;
+        }
+        
+        .invalid-input {
+            border-color: #f44336;
+            background-color: #ffebee;
+            animation: blink 0.5s 2;
+        }
+        
+        @keyframes blink {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.5; }
+        }
+        button {
+            background-color: #4CAF50;
+            color: white;
+            border: none;
+            padding: 10px 15px;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 16px;
+            width: 100%;
+        }
+        button:hover {
+            background-color: #45a049;
+        }
+        .waterfall {
+            margin-top: 30px;
+        }
+        .waterfall-item {
+            display: flex;
+            justify-content: space-between;
+            padding: 10px;
+            margin-bottom: 5px;
+            background-color: #f9f9f9;
+            border-left: 4px solid #4CAF50;
+        }
+        .waterfall-item.total {
+            background-color: #e8f5e9;
+            font-weight: bold;
+            border-left-color: #2E7D32;
+        }
+        .waterfall-item.deduction {
+            border-left-color: #f44336;
+        }
+        .result {
+            font-size: 18px;
+            margin-top: 20px;
+            padding: 15px;
+            background-color: #e3f2fd;
+            border-radius: 4px;
+            text-align: center;
+        }
+        .calculator-container {
+            display: flex;
+            gap: 20px;
+        }
+        .input-column {
+            flex: 1;
+        }
+        .result-column {
+            flex: 1;
+            min-width: 300px;
+        }
+    .status-text {
+    font-size: 14px;
+    margin-left: 8px;
+}
+.status-text[data-status="yes"] {
+    color: #4CAF50;
+}
+.status-text[data-status="no"] {
+    color: #f44336;
+}
+</style>
+</head>
+<!-- 在body标签开始后添加悬浮按钮 -->
+<body>
+    <div class="floating-buttons">
+        <button class="export-btn" onclick="exportScreenshot()">📷</button>
+        <button class="export-btn" onclick="exportCommissionPlan()">💾</button>
+        <button class="export-btn" onclick="importSummaryTable()">📁</button>
+    </div>
+    
+    
+
+    <style>
+    /* new动画效果 */
+    @keyframes newAlert {
+        0% { transform: scale(1); opacity: 0.8; }
+        50% { transform: scale(1.2); opacity: 1; }
+        100% { transform: scale(1); opacity: 0.8; }
+    }
+    .tab-btn .new {
+        position: absolute;
+        top: -8px;
+        left: -8px;
+        background: #ff5722;
+        color: white;
+        padding: 2px 6px;
+        border-radius: 10px;
+        font-size: 12px;
+        animation: newAlert 1s infinite;
+    }
+    
+    /* 标签页样式 */
+    .tab-container {
+        margin-top: 20px;
+    }
+    .tab-nav {
+        display: flex;
+        margin-bottom: 15px;
+        border-bottom: 1px solid #ddd;
+    }
+    .tab-btn {
+        position: relative;
+        padding: 10px 20px;
+        background: none;
+        border: none;
+        cursor: pointer;
+        font-size: 16px;
+        color: #666;
+    }
+    .tab-btn {
+        padding: 10px 20px;
+        background: none;
+        border: none;
+        cursor: pointer;
+        font-size: 16px;
+        color: #666;
+    }
+    .tab-btn.active {
+        color: #4CAF50;
+        border-bottom: 2px solid #4CAF50;
+    }
+    .tab-content {
+        display: none;
+    }
+    .tab-content.active {
+        display: block;
+    }
+    .multi-project-summary {
+        background-color: white;
+        padding: 20px;
+        border-radius: 8px;
+        box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+    }
+    
+    #project-summary-table {
+        width: 100%;
+        border-collapse: collapse;
+    }
+    
+    #project-summary-table th, #project-summary-table td {
+        padding: 12px 15px;
+        text-align: left;
+        border-bottom: 1px solid #e0e0e0;
+    }
+    
+    #project-summary-table th {
+        background-color: #f5f5f5;
+        font-weight: bold;
+    }
+    
+    #project-summary-table tr:nth-child(even) {
+        background-color: #f9f9f9;
+    }
+    
+    #project-summary-table tr:hover {
+        background-color: #f1f1f1;
+    }
+        /* 添加悬浮按钮样式 */
+        .floating-buttons {
+            position: fixed;
+            top: 20px;
+            right: 20px;
+            z-index: 100;
+            display: flex;
+            gap: 10px;
+        }
+        .export-btn {
+            background-color: #4CAF50;
+            color: white;
+            padding: 12px 20px;
+            border-radius: 25px;
+            box-shadow: 0 4px 8px rgba(0,0,0,0.2);
+            transition: transform 0.2s;
+        }
+        .import-btn {
+            background-color: #4CAF50;
+            color: white;
+            padding: 8px 10px;
+            border-radius: 25px;
+            box-shadow: 0 4px 8px rgba(0,0,0,0.2);
+            transition: transform 0.2s;
+        
+        }
+        .import-btn:hover {
+            transform: scale(1.05);
+        }
+        .export-btn:hover {
+            transform: scale(1.05);
+        }
+        
+        /* 可编辑标题样式 */
+        .editable-title {
+            cursor: text;
+            border-bottom: 2px dashed transparent;
+            transition: border-color 0.3s;
+            padding: 0 10px;
+            display: inline-block;
+        }
+        .editable-title:focus {
+            outline: none;
+            border-color: #4CAF50;
+        }
+    .status-text {
+    font-size: 14px;
+    margin-left: 8px;
+}
+.status-text[data-status="yes"] {
+    color: #4CAF50;
+}
+.status-text[data-status="no"] {
+    color: #f44336;
+}
+</style>
+
+    <script>
+    // 切换标签页函数
+    function switchTab(tabId, btnElement) {
+        // 移除所有标签页和按钮的active类
+        document.querySelectorAll('.tab-content').forEach(tab => {
+            tab.classList.remove('active');
+        });
+        document.querySelectorAll('.tab-btn').forEach(btn => {
+            btn.classList.remove('active');
+        });
+
+        // 添加active类到当前标签页和按钮
+        document.getElementById(tabId).classList.add('active');
+        (btnElement || document.querySelector(`[onclick="switchTab('${tabId}')"]`)).classList.add('active');
+    }
+        // 页面加载时恢复保存的标题
+        window.onload = function() {
+            const savedTitle = localStorage.getItem('commissionTitle');
+            if(savedTitle) {
+                document.querySelector('.editable-title').textContent = savedTitle;
+            }
+            
+            // 初始化验证函数
+            function validateNumerator(select) {
+                const denominatorId = select.id.replace('numerator', 'denominator');
+                const denominatorSelect = document.getElementById(denominatorId);
+                const denominator = parseInt(denominatorSelect.value);
+                const numerator = parseInt(select.value);
+                
+                if (numerator > denominator) {
+                    select.value = denominator;
+                }
+                if (numerator < 1) {
+                    select.value = 1;
+                }
+            }
+
+            function validateDenominator(select) {
+                const numeratorId = select.id.replace('denominator', 'numerator');
+                const numeratorSelect = document.getElementById(numeratorId);
+                const numerator = parseInt(numeratorSelect.value);
+                if (numerator > input.value) {
+                    document.getElementById(numeratorId).value = input.value;
+                }
+                if (input.value < 1) {
+                    input.value = 1;
+                }
+            }
+            
+            calculateCommission();
+        }
+
+        // 保存标题到本地存储
+        function saveTitle(title) {
+            localStorage.setItem('commissionTitle', title);
+        }
+        
+        // 保存汇总标题到本地存储
+        function saveSummaryTitle(title) {
+            localStorage.setItem('summaryTitle', title);
+        }
+
+        // 导出截图
+        function exportScreenshot() {
+            // 获取当前激活的标签页
+            const activeTab = document.querySelector('.tab-content.active');
+            let screenshotElement;
+            let title;
+            if(document.querySelector('.tab-content.active').id === 'multi-project') {
+                title = document.querySelector('.multi-project-summary .editable-title').textContent;
+            } else {
+                title = document.querySelector('.editable-title').textContent;
+            }
+            
+            // 根据当前标签页选择截图区域
+            if (activeTab.id === 'single-project') {
+                screenshotElement = document.querySelector('.calculator-container');
+            } else if (activeTab.id === 'multi-project') {
+                screenshotElement = document.querySelector('.multi-project-summary');
+            } else {
+                alert('无法识别当前标签页');
+                return;
+            }
+            
+            // 添加临时样式调整输入框显示
+            const style = document.createElement('style');
+            style.innerHTML = `
+                input[type="number"], select {
+                    padding: 12px 8px !important;
+                    line-height: 1.5 !important;
+                    height: auto !important;
+                    vertical-align: middle !important;
+                }
+                input[type="number"] {
+                    padding-top: 10px !important;
+                    padding-bottom: 10px !important;
+                }
+            `;
+            document.head.appendChild(style);
+            
+            // 使用html2canvas库进行截图
+            html2canvas(screenshotElement, {
+                backgroundColor: '#ffffff',
+                scale: 2,
+                logging: false,
+                useCORS: true
+            }).then(canvas => {
+                // 截图完成后移除临时样式
+                document.head.removeChild(style);
+                // 转换为图片并下载
+                const imgData = canvas.toDataURL('image/png');
+                const link = document.createElement('a');
+                link.download = `${title}_${new Date().toISOString().replace(/[:.]/g, '-')}.png`;
+                link.href = imgData;
+                link.click();
+            });
+        }
+        
+        // 自定义html转canvas函数
+        function htmlToCanvas(element, ctx) {
+            return new Promise((resolve) => {
+                // 克隆元素以保持原样
+                const clone = element.cloneNode(true);
+                clone.style.visibility = 'hidden';
+                document.body.appendChild(clone);
+                
+                // 绘制元素内容
+                const data = `<svg xmlns="http://www.w3.org/2000/svg" width="${element.offsetWidth}" height="${element.offsetHeight}">
+                    <foreignObject width="100%" height="100%">
+                        ${new XMLSerializer().serializeToString(clone)}
+                    </foreignObject>
+                </svg>`;
+                
+                const img = new Image();
+                img.onload = () => {
+                    ctx.drawImage(img, 0, 0);
+                    document.body.removeChild(clone);
+                    resolve();
+                };
+                
+                img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(data);
+            });
+        }
+        
+        // 保存项目数据到汇总表
+        function addToProjectSummary() {
+            let title;
+            if(document.querySelector('.tab-content.active').id === 'multi-project') {
+                title = document.querySelector('.multi-project-summary .editable-title').textContent;
+            } else {
+                title = document.querySelector('.editable-title').textContent;
+            }
+            const personalTotal = document.getElementById('personal-total-amount').textContent;
+            
+            // 收集所有参数
+            const params = {
+                projectAmount: document.getElementById('project-amount').value,
+                productionCost: document.getElementById('production-cost').value,
+                taxDeduction: document.getElementById('tax-deduction').checked,
+                projectCoefficient: document.getElementById('project-coefficient').value,
+                clientWeight: document.getElementById('client-weight').value,
+                dynamicCoefficients: {
+                    qualityComplaint: document.getElementById('quality-complaint').checked,
+                    clientPraise: document.getElementById('client-praise').checked,
+                    additionalOrder: document.getElementById('additional-order').checked,
+                    speedBonus: document.getElementById('speed-bonus').checked
+                },
+                roles: {
+                    manager: {
+                        checked: document.getElementById('role-manager').checked,
+                        numerator: document.getElementById('role-manager-numerator').value,
+                        denominator: document.getElementById('role-manager-denominator').value,
+                        commission: document.getElementById('role-manager-commission').textContent
+                    },
+                    creative: {
+                        checked: document.getElementById('role-creative').checked,
+                        numerator: document.getElementById('role-creative-numerator').value,
+                        denominator: document.getElementById('role-creative-denominator').value,
+                        commission: document.getElementById('role-creative-commission').textContent
+                    },
+                    director: {
+                        checked: document.getElementById('role-director').checked,
+                        numerator: document.getElementById('role-director-numerator').value,
+                        denominator: document.getElementById('role-director-denominator').value,
+                        commission: document.getElementById('role-director-commission').textContent
+                    },
+                    camera: {
+                        checked: document.getElementById('role-camera').checked,
+                        numerator: document.getElementById('role-camera-numerator').value,
+                        denominator: document.getElementById('role-camera-denominator').value,
+                        commission: document.getElementById('role-camera-commission').textContent
+                    },
+                    post: {
+                        checked: document.getElementById('role-post').checked,
+                        numerator: document.getElementById('role-post-numerator').value,
+                        denominator: document.getElementById('role-post-denominator').value,
+                        commission: document.getElementById('role-post-commission').textContent
+                    },
+                    service: {
+                        checked: document.getElementById('role-service').checked,
+                        numerator: document.getElementById('role-service-numerator').value,
+                        denominator: document.getElementById('role-service-denominator').value,
+                        commission: document.getElementById('role-service-commission').textContent
+                    }
+                }
+            };
+            
+            // 触发动画效果
+            const tabBtn = document.querySelector('#multi-project-tab');
+            const newBadge = document.createElement('span');
+            newBadge.className = 'new';
+            newBadge.textContent = 'NEW';
+            tabBtn.appendChild(newBadge);
+            
+            // 2秒后移除动画
+            setTimeout(() => {
+                newBadge.remove();
+            }, 2000);
+            
+            // 计算所有项目总提成
+            function calculateTotalSummary() {
+                const rows = document.querySelectorAll('#project-summary-table tbody tr');
+                let total = 0;
+                
+                rows.forEach(row => {
+                    const amountText = row.cells[1].textContent;
+                    const amount = parseFloat(amountText.replace(/[^0-9.]/g, ''));
+                    if(!isNaN(amount)) {
+                        total += amount;
+                    }
+                });
+                
+                document.getElementById('total-summary').textContent = `汇总金额: ${total.toFixed(2)}元`;
+            }
+            
+            // 添加到汇总表格
+            const tableBody = document.querySelector('#project-summary-table tbody');
+            
+            // 删除同名旧条目
+            const rows = tableBody.querySelectorAll('tr');
+            rows.forEach(row => {
+                if(row.cells[0].textContent === title) {
+                    tableBody.removeChild(row);
+                }
+            });
+            
+            const newRow = tableBody.insertRow();
+            newRow.dataset.params = JSON.stringify(params);
+            
+            const titleCell = newRow.insertCell(0);
+            titleCell.textContent = title;
+            
+            const totalCell = newRow.insertCell(1);
+            totalCell.textContent = personalTotal + '元';
+            
+            const rolesCell = newRow.insertCell(2);
+            rolesCell.innerHTML = Object.entries(params.roles)
+                .filter(([_, role]) => role.checked)
+                .map(([role, data]) => 
+                    `${document.querySelector(`label[for="role-${role}"]`).textContent}: ${data.numerator}/${data.denominator} (${data.commission})`
+                ).join('<br>');
+            
+            const paramsCell = newRow.insertCell(3);
+            
+            // 计算毛利率
+            const projectAmount = parseFloat(params.projectAmount);
+            const productionCost = parseFloat(params.productionCost);
+            const grossProfit = projectAmount - productionCost;
+            const grossMargin = (grossProfit / projectAmount * 100).toFixed(1);
+            
+            // 计算角色总提成
+            let totalCommission = 0;
+            Object.values(params.roles).forEach(role => {
+                if(role.checked) {
+                    totalCommission += parseFloat(role.commission.replace(/[^0-9.]/g, ''));
+                }
+            });
+            
+            paramsCell.textContent = `总金额: ${projectAmount.toFixed(2)}元 | 毛利率: ${grossMargin}% | 总提成: ${totalCommission.toFixed(2)}元`;
+            
+            // 添加操作列
+            const actionCell = newRow.insertCell(4);
+            
+            // 添加编辑按钮
+            const editBtn = document.createElement('button');
+            editBtn.textContent = '编辑';
+            editBtn.className = 'edit-btn';
+            editBtn.onclick = function() {
+                // 回填数据到表单
+                document.querySelector('.editable-title').textContent = title;
+                document.getElementById('project-amount').value = params.projectAmount;
+                document.getElementById('production-cost').value = params.productionCost;
+                document.getElementById('tax-deduction').checked = params.taxDeduction;
+                document.getElementById('project-coefficient').value = params.projectCoefficient;
+                document.getElementById('client-weight').value = params.clientWeight;
+                
+                // 回填动态系数
+                document.getElementById('quality-complaint').checked = params.dynamicCoefficients.qualityComplaint;
+                document.getElementById('client-praise').checked = params.dynamicCoefficients.clientPraise;
+                document.getElementById('additional-order').checked = params.dynamicCoefficients.additionalOrder;
+                document.getElementById('speed-bonus').checked = params.dynamicCoefficients.speedBonus;
+                
+                // 回填角色信息
+                Object.keys(params.roles).forEach(role => {
+                    const roleData = params.roles[role];
+                    document.getElementById(`role-${role}`).checked = roleData.checked;
+                    document.getElementById(`role-${role}-numerator`).value = roleData.numerator;
+                    document.getElementById(`role-${role}-denominator`).value = roleData.denominator;
+                });
+                
+                // 切换到单项目设置标签页
+                switchTab('single-project', document.querySelector('.tab-btn[data-tab="single-project"]'));
+                
+                // 重新计算
+                calculateCommission();
+            };
+            actionCell.appendChild(editBtn);
+            
+            // 更新汇总金额
+            calculateTotalSummary();
+            
+            // 添加删除按钮
+            const deleteBtn = document.createElement('button');
+            deleteBtn.textContent = '删除';
+            deleteBtn.className = 'delete-btn';
+            deleteBtn.onclick = function() {
+                const multiProjectTab = document.querySelector('#multi-project-tab');
+                const deleteAlert = document.createElement('span');
+                deleteAlert.className = 'delete-alert';
+                deleteAlert.textContent = 'delete';
+                multiProjectTab.appendChild(deleteAlert);
+
+                setTimeout(() => {
+                    deleteAlert.remove();
+                }, 3000);
+
+                // 移除条目
+                tableBody.removeChild(newRow);
+                calculateTotalSummary();
+                // 2秒后移除动画
+                setTimeout(() => {
+                    deleteBadge.remove();
+                }, 2000);
+            };
+            actionCell.appendChild(deleteBtn);
+        }
+        
+        // 导出提成方案
+        function exportCommissionPlan() {
+            // 获取当前激活的标签页
+            const activeTab = document.querySelector('.tab-content.active');
+                  
+            // 根据标签页类型导出不同内容
+            if (activeTab.id === 'multi-project') {
+                exportMultiProjectSummary();
+            } else {
+                exportSingleProject();
+            }
+        }
+        
+        // 导出单项目数据
+        function exportSingleProject() {
+            let title;
+            // let zongproj = '';
+            
+            if(document.querySelector('.tab-content.active').id === 'multi-project') {
+                title = document.querySelector('.multi-project-summary .editable-title').textContent;
+                // 收集多项目汇总数据
+                // const rows = document.querySelectorAll('#project-summary-table tbody tr');
+                // rows.forEach(row => {
+                //     zongproj += `${row.cells[0].textContent}: ${row.cells[1].textContent}\n`;
+                // });
+            } else {
+                title = document.querySelector('.editable-title').textContent;
+            }
+            const data = {
+                title: title,
+                projectAmount: document.getElementById('project-amount').value,
+                productionCost: document.getElementById('production-cost').value,
+                taxDeduction: document.getElementById('tax-deduction').checked,
+                coefficients: {
+                    project: document.getElementById('project-coefficient').value,
+                    client: document.getElementById('client-weight').value,
+                    dynamic: {
+                        qualityComplaint: document.getElementById('quality-complaint').checked,
+                        clientPraise: document.getElementById('client-praise').checked,
+                        additionalOrder: document.getElementById('additional-order').checked,
+                        speedBonus: document.getElementById('speed-bonus').checked
+                    }
+                },
+                roles: {
+                    manager: {
+                        checked: document.getElementById('role-manager').checked,
+                        numerator: document.getElementById('role-manager-numerator').value,
+                        denominator: document.getElementById('role-manager-denominator').value
+                    },
+                    creative: {
+                        checked: document.getElementById('role-creative').checked,
+                        numerator: document.getElementById('role-creative-numerator').value,
+                        denominator: document.getElementById('role-creative-denominator').value
+                    },
+                    director: {
+                        checked: document.getElementById('role-director').checked,
+                        numerator: document.getElementById('role-director-numerator').value,
+                        denominator: document.getElementById('role-director-denominator').value
+                    },
+                    camera: {
+                        checked: document.getElementById('role-camera').checked,
+                        numerator: document.getElementById('role-camera-numerator').value,
+                        denominator: document.getElementById('role-camera-denominator').value
+                    },
+                    post: {
+                        checked: document.getElementById('role-post').checked,
+                        numerator: document.getElementById('role-post-numerator').value,
+                        denominator: document.getElementById('role-post-denominator').value
+                    },
+                    service: {
+                        checked: document.getElementById('role-service').checked,
+                        numerator: document.getElementById('role-service-numerator').value,
+                        denominator: document.getElementById('role-service-denominator').value
+                    }
+                },
+                results: {
+                    personalTotal: document.getElementById('personal-total-amount').textContent,
+                    totalCommission: document.querySelector('#waterfall .total span:last-child').textContent
+                }
+            };
+
+            const text = `=== ${title} ===
+项目标题：${data.title}
+            
+【基础参数】
+项目金额：${data.projectAmount} 元
+制片成本：${data.productionCost} 元
+税点扣除：${data.taxDeduction ? '是' : '否'}
+
+【系数设置】
+项目系数：${data.coefficients.project * 100}%
+客户权重：${data.coefficients.client * 100}%
+动态系数：
+  - 质量投诉：${data.coefficients.dynamic.qualityComplaint ? '是' : '否'}
+  - 客户表扬：${data.coefficients.dynamic.clientPraise ? '是' : '否'}
+  - 追加订单：${data.coefficients.dynamic.additionalOrder ? '是' : '否'}
+  - 加速奖励：${data.coefficients.dynamic.speedBonus ? '是' : '否'}
+
+【角色分配】
+${Object.entries(data.roles).map(([role, checked]) => {
+    const numerator = document.getElementById(`role-${role}-numerator`).value;
+    const denominator = document.getElementById(`role-${role}-denominator`).value;
+    const commission = document.getElementById(`role-${role}-commission`).textContent;
+    const isChecked = document.getElementById(`role-${role}`).checked;
+    return `- ${document.querySelector(`label[for="role-${role}"]`).textContent}：${isChecked ? '✔' : '✖'} (参与比例: ${data.roles[role].numerator}/${data.roles[role].denominator}, 金额: ${commission})`;
+}).join('\n')}
+
+【计算结果】
+个人总提成：${data.results.personalTotal}
+角色总提成：${data.results.totalCommission}
+            
+导出时间：${new Date().toLocaleString()}`;
+
+            const fullContent = text;
+            const blob = new Blob([fullContent], {type: 'text/plain'});
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `${title}_${new Date().toISOString().replace(/[:.]/g, '-')}.txt`;
+            a.click();
+            URL.revokeObjectURL(url);
+        }
+        
+        // 导出多项目汇总数据
+        function exportMultiProjectSummary() {
+            let title;
+            if(document.querySelector('.tab-content.active').id === 'multi-project') {
+               title = document.querySelector('.multi-project-summary .editable-title').textContent;
+                 } else {
+                         title = document.querySelector('.editable-title').textContent;
+                        }
+            const table = document.getElementById('project-summary-table');
+            
+            // 收集表格数据
+            let textContent = `项目汇总表 - ${title}\n\n`;
+            textContent += `生成时间: ${new Date().toLocaleString()}\n\n`;
+            
+            // 表头
+            const headers = [];
+            table.querySelectorAll('thead th').forEach(th => {
+                headers.push(th.textContent);
+            });
+            textContent += headers.join('\t') + '\n';
+            
+            // 表格内容
+            table.querySelectorAll('tbody tr').forEach(row => {
+                const rowData = [];
+                row.querySelectorAll('td').forEach(td => {
+                    rowData.push(td.textContent.replace(/\n/g, ' '));
+                });
+                textContent += rowData.join('\t') + '\n';
+            });
+            
+            // 汇总金额
+            const totalSummary = document.getElementById('total-summary').textContent;
+            textContent += '\n' + totalSummary + '\n';
+            
+// 由于后续会重新声明 zongproj，这里先移除重复声明
+// 若后续需要使用该变量，可直接使用后续声明的变量
+            
+            // 创建zongproj对象存储所有项目数据
+            const zongproj = {};
+            
+            // 遍历汇总表格收集所有项目数据
+            const rows = document.querySelectorAll('#project-summary-table tbody tr');
+            rows.forEach(row => {
+                const projectTitle = row.cells[0].textContent;
+                const rowParams = JSON.parse(row.dataset.params);
+                zongproj[projectTitle] = rowParams;;
+            });
+            
+            // 在控制台打印完整项目数据
+            console.log('zongproj:', JSON.stringify(zongproj, null, 2));
+
+            const zongprojJson = JSON.stringify(zongproj, null, 2);
+            textContent += '\n\n项目配置JSON数据:\n' + zongprojJson;
+
+            // 转换为文本并下载
+            const blob = new Blob([textContent], { type: 'text/plain' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `${title}_汇总表_${new Date().toISOString().replace(/[:.]/g, '-')}.txt`;
+            a.click();
+            URL.revokeObjectURL(url);
+        }
+    </script>
+</body>
+    <div class="tab-container">
+    <div class="tab-nav">
+        <button class="tab-btn active" onclick="switchTab('single-project')">单项目设置</button>
+        <button class="tab-btn" id="multi-project-tab" onclick="switchTab('multi-project')">多项目汇总</button>
+    </div>
+    
+    <div id="single-project" class="tab-content active">
+        <div class="calculator-container">
+        <div class="input-column calculator">
+            <!-- 修改标题为可编辑状态 -->
+            <h1 class="editable-title" contenteditable="true" onblur="saveTitle(this.innerText)">XXX项目</h1>
+            
+            <!-- 基础数据 -->
+            <div class="input-group">
+                <label for="project-amount">项目总金额 (元)</label>
+                <input type="number" id="project-amount" placeholder="请输入项目总金额" oninput="calculateCommission()" value="10000">
+            </div>
+            <div class="input-group">
+                <label for="production-cost">制片成本 (元)</label>
+                <input type="number" id="production-cost" placeholder="请输入制片成本" oninput="calculateCommission()" value="1000">
+            </div>
+            
+            <!-- 税务选项 -->
+            <div class="checkbox-group">
+                <div class="checkbox-row">
+                    <input type="checkbox" id="tax-deduction" checked onchange="calculateCommission()">
+                    <label for="tax-deduction">扣除10%税点<span class="status-text" id="tax-deduction-status">yes</span></label>
+                </div>
+            </div>
+            
+            <!-- 项目系数 -->
+            <div class="input-group">
+                <label>项目系数</label>
+                <select id="project-coefficient" onchange="calculateCommission()">
+                    <option value="0.15">15%</option>
+                    <option value="0.20">20%</option>
+                    <option value="0.25">25%</option>
+                </select>
+            </div>
+            
+            <!-- 客户权重系数 -->
+            <div class="input-group">
+                <label>客户权重系数</label>
+                <select id="client-weight" onchange="calculateCommission()">
+                    <option value="1">100%</option>
+                    <option value="0">0%</option>
+                </select>
+            </div>
+            
+            <!-- 动态系数调节项 -->
+            <div class="checkbox-group">
+                <h3>动态系数调节</h3>
+                <div class="checkbox-row">
+                    <input type="checkbox" id="quality-complaint" onchange="calculateCommission()">
+                    <label for="quality-complaint">质量投诉 (-10%)</label><span class="status-text" id="quality-complaint-status">no</span>
+                </div>
+                <div class="checkbox-row">
+                    <input type="checkbox" id="client-praise" onchange="calculateCommission()">
+                    <label for="client-praise">客户表扬 (+5%)</label><span class="status-text" id="client-praise-status">no</span>
+                </div>
+                <div class="checkbox-row">
+                    <input type="checkbox" id="additional-order" onchange="calculateCommission()">
+                    <label for="additional-order">追加订单 (+2%)</label><span class="status-text" id="additional-order-status">no</span>
+                </div>
+                <div class="checkbox-row">
+                    <input type="checkbox" id="speed-bonus" onchange="calculateCommission()">
+                    <label for="speed-bonus">加速奖励 (+2%)</label><span class="status-text" id="speed-bonus-status">no</span>
+                </div>
+                <div class="checkbox-row">
+                    <label>预算奖惩: <span id="budget-penalty">0%</span></label>
+                </div>
+            </div>
+            
+            <!-- 角色选择 -->
+            <div class="role-group">
+                <h3>角色提成分配 (勾选计入个人总提成)</h3>
+                <div class="role-item">
+                    <div class="checkbox-row">
+                        <select id="role-manager-numerator" style="width: 40px; margin-right: 5px;" onchange="calculateCommission()">
+    <script>
+    // 切换标签页函数
+    function switchTab(tabId, btnElement) {
+        // 移除所有标签页和按钮的active类
+        document.querySelectorAll('.tab-content').forEach(tab => {
+            tab.classList.remove('active');
+        });
+        document.querySelectorAll('.tab-btn').forEach(btn => {
+            btn.classList.remove('active');
+        });
+
+        // 添加active类到当前标签页和按钮
+        document.getElementById(tabId).classList.add('active');
+        (btnElement || document.querySelector(`[onclick="switchTab('${tabId}')"]`)).classList.add('active');
+    }
+    for(let i=1; i<=100; i++) {
+        document.write(`<option value="${i}">${i}</option>`);
+    }
+    </script>
+</select>/<select id="role-manager-denominator" style="width: 40px; margin-right: 5px;" onchange="calculateCommission()">
+    <script>
+    // 切换标签页函数
+    function switchTab(tabId, btnElement) {
+        // 移除所有标签页和按钮的active类
+        document.querySelectorAll('.tab-content').forEach(tab => {
+            tab.classList.remove('active');
+        });
+        document.querySelectorAll('.tab-btn').forEach(btn => {
+            btn.classList.remove('active');
+        });
+
+        // 添加active类到当前标签页和按钮
+        document.getElementById(tabId).classList.add('active');
+        (btnElement || document.querySelector(`[onclick="switchTab('${tabId}')"]`)).classList.add('active');
+    }
+    for(let i=1; i<=100; i++) {
+        document.write(`<option value="${i}">${i}</option>`);
+    }
+    </script>
+</select>
+                        <input type="checkbox" id="role-manager" onchange="calculateCommission()">
+                        <label for="role-manager">负责人 (10%)</label>
+                        <span class="role-commission" id="role-manager-commission">0.00元</span><span class="status-text" id="role-manager-status">no</span>
+                    </div>
+                </div>
+                <div class="role-item">
+                    <div class="checkbox-row">
+                        <select id="role-creative-numerator" style="width: 40px; margin-right: 5px;" onchange="calculateCommission()">
+    <script>
+    // 切换标签页函数
+    function switchTab(tabId, btnElement) {
+        // 移除所有标签页和按钮的active类
+        document.querySelectorAll('.tab-content').forEach(tab => {
+            tab.classList.remove('active');
+        });
+        document.querySelectorAll('.tab-btn').forEach(btn => {
+            btn.classList.remove('active');
+        });
+
+        // 添加active类到当前标签页和按钮
+        document.getElementById(tabId).classList.add('active');
+        (btnElement || document.querySelector(`[onclick="switchTab('${tabId}')"]`)).classList.add('active');
+    }
+    for(let i=1; i<=100; i++) {
+        document.write(`<option value="${i}">${i}</option>`);
+    }
+    </script>
+</select>/<select id="role-creative-denominator" style="width: 40px; margin-right: 5px;" onchange="calculateCommission()">
+    <script>
+    // 切换标签页函数
+    function switchTab(tabId, btnElement) {
+        // 移除所有标签页和按钮的active类
+        document.querySelectorAll('.tab-content').forEach(tab => {
+            tab.classList.remove('active');
+        });
+        document.querySelectorAll('.tab-btn').forEach(btn => {
+            btn.classList.remove('active');
+        });
+
+        // 添加active类到当前标签页和按钮
+        document.getElementById(tabId).classList.add('active');
+        (btnElement || document.querySelector(`[onclick="switchTab('${tabId}')"]`)).classList.add('active');
+    }
+    for(let i=1; i<=100; i++) {
+        document.write(`<option value="${i}">${i}</option>`);
+    }
+    </script>
+</select>
+                        <input type="checkbox" id="role-creative" onchange="calculateCommission()">
+                        <label for="role-creative">策划创意 (25%)</label>
+                        <span class="role-commission" id="role-creative-commission">0.00元</span><span class="status-text" id="role-creative-status">no</span>
+                    </div>
+                </div>
+                <div class="role-item">
+                    <div class="checkbox-row">
+                        <select id="role-director-numerator" style="width: 40px; margin-right: 5px;" onchange="calculateCommission()">
+    <script>
+    // 切换标签页函数
+    function switchTab(tabId, btnElement) {
+        // 移除所有标签页和按钮的active类
+        document.querySelectorAll('.tab-content').forEach(tab => {
+            tab.classList.remove('active');
+        });
+        document.querySelectorAll('.tab-btn').forEach(btn => {
+            btn.classList.remove('active');
+        });
+
+        // 添加active类到当前标签页和按钮
+        document.getElementById(tabId).classList.add('active');
+        (btnElement || document.querySelector(`[onclick="switchTab('${tabId}')"]`)).classList.add('active');
+    }
+    for(let i=1; i<=100; i++) {
+        document.write(`<option value="${i}">${i}</option>`);
+    }
+    </script>
+</select>/<select id="role-director-denominator" style="width: 40px; margin-right: 5px;" onchange="calculateCommission()">
+    <script>
+    // 切换标签页函数
+    function switchTab(tabId, btnElement) {
+        // 移除所有标签页和按钮的active类
+        document.querySelectorAll('.tab-content').forEach(tab => {
+            tab.classList.remove('active');
+        });
+        document.querySelectorAll('.tab-btn').forEach(btn => {
+            btn.classList.remove('active');
+        });
+
+        // 添加active类到当前标签页和按钮
+        document.getElementById(tabId).classList.add('active');
+        (btnElement || document.querySelector(`[onclick="switchTab('${tabId}')"]`)).classList.add('active');
+    }
+    for(let i=1; i<=100; i++) {
+        document.write(`<option value="${i}">${i}</option>`);
+    }
+    </script>
+</select>
+                        <input type="checkbox" id="role-director" onchange="calculateCommission()">
+                        <label for="role-director">导演 (25%)</label>
+                        <span class="role-commission" id="role-director-commission">0.00元</span><span class="status-text" id="role-director-status">no</span>
+                    </div>
+                </div>
+                <div class="role-item">
+                    <div class="checkbox-row">
+                        <select id="role-camera-numerator" style="width: 40px; margin-right: 5px;" onchange="calculateCommission()">
+    <script>
+    // 切换标签页函数
+    function switchTab(tabId, btnElement) {
+        // 移除所有标签页和按钮的active类
+        document.querySelectorAll('.tab-content').forEach(tab => {
+            tab.classList.remove('active');
+        });
+        document.querySelectorAll('.tab-btn').forEach(btn => {
+            btn.classList.remove('active');
+        });
+
+        // 添加active类到当前标签页和按钮
+        document.getElementById(tabId).classList.add('active');
+        (btnElement || document.querySelector(`[onclick="switchTab('${tabId}')"]`)).classList.add('active');
+    }
+    for(let i=1; i<=100; i++) {
+        document.write(`<option value="${i}">${i}</option>`);
+    }
+    </script>
+</select>/<select id="role-camera-denominator" style="width: 40px; margin-right: 5px;" onchange="calculateCommission()">
+    <script>
+    // 切换标签页函数
+    function switchTab(tabId, btnElement) {
+        // 移除所有标签页和按钮的active类
+        document.querySelectorAll('.tab-content').forEach(tab => {
+            tab.classList.remove('active');
+        });
+        document.querySelectorAll('.tab-btn').forEach(btn => {
+            btn.classList.remove('active');
+        });
+
+        // 添加active类到当前标签页和按钮
+        document.getElementById(tabId).classList.add('active');
+        (btnElement || document.querySelector(`[onclick="switchTab('${tabId}')"]`)).classList.add('active');
+    }
+    for(let i=1; i<=100; i++) {
+        document.write(`<option value="${i}">${i}</option>`);
+    }
+    </script>
+</select>
+                        <input type="checkbox" id="role-camera" onchange="calculateCommission()">
+                        <label for="role-camera">摄像 (10%)</label>
+                        <span class="role-commission" id="role-camera-commission">0.00元</span><span class="status-text" id="role-camera-status">no</span>
+                    </div>
+                </div>
+                <div class="role-item">
+                    <div class="checkbox-row">
+                        <select id="role-post-numerator" style="width: 40px; margin-right: 5px;" onchange="calculateCommission()">
+    <script>
+    // 切换标签页函数
+    function switchTab(tabId, btnElement) {
+        // 移除所有标签页和按钮的active类
+        document.querySelectorAll('.tab-content').forEach(tab => {
+            tab.classList.remove('active');
+        });
+        document.querySelectorAll('.tab-btn').forEach(btn => {
+            btn.classList.remove('active');
+        });
+
+        // 添加active类到当前标签页和按钮
+        document.getElementById(tabId).classList.add('active');
+        (btnElement || document.querySelector(`[onclick="switchTab('${tabId}')"]`)).classList.add('active');
+    }
+    for(let i=1; i<=100; i++) {
+        document.write(`<option value="${i}">${i}</option>`);
+    }
+    </script>
+</select>/<select id="role-post-denominator" style="width: 40px; margin-right: 5px;" onchange="calculateCommission()">
+    <script>
+    // 切换标签页函数
+    function switchTab(tabId, btnElement) {
+        // 移除所有标签页和按钮的active类
+        document.querySelectorAll('.tab-content').forEach(tab => {
+            tab.classList.remove('active');
+        });
+        document.querySelectorAll('.tab-btn').forEach(btn => {
+            btn.classList.remove('active');
+        });
+
+        // 添加active类到当前标签页和按钮
+        document.getElementById(tabId).classList.add('active');
+        (btnElement || document.querySelector(`[onclick="switchTab('${tabId}')"]`)).classList.add('active');
+    }
+    for(let i=1; i<=100; i++) {
+        document.write(`<option value="${i}">${i}</option>`);
+    }
+    </script>
+</select>
+                        <input type="checkbox" id="role-post" onchange="calculateCommission()">
+                        <label for="role-post">后期 (20%)</label>
+                        <span class="role-commission" id="role-post-commission">0.00元</span><span class="status-text" id="role-post-status">no</span>
+                    </div>
+                </div>
+                <div class="role-item">
+                    <div class="checkbox-row">
+                        <select id="role-service-numerator" style="width: 40px; margin-right: 5px;" onchange="calculateCommission()">
+    <script>
+    // 切换标签页函数
+    function switchTab(tabId, btnElement) {
+        // 移除所有标签页和按钮的active类
+        document.querySelectorAll('.tab-content').forEach(tab => {
+            tab.classList.remove('active');
+        });
+        document.querySelectorAll('.tab-btn').forEach(btn => {
+            btn.classList.remove('active');
+        });
+
+        // 添加active类到当前标签页和按钮
+        document.getElementById(tabId).classList.add('active');
+        (btnElement || document.querySelector(`[onclick="switchTab('${tabId}')"]`)).classList.add('active');
+    }
+    for(let i=1; i<=100; i++) {
+        document.write(`<option value="${i}">${i}</option>`);
+    }
+    </script>
+</select>/<select id="role-service-denominator" style="width: 40px; margin-right: 5px;" onchange="calculateCommission()">
+    <script>
+    // 切换标签页函数
+    function switchTab(tabId, btnElement) {
+        // 移除所有标签页和按钮的active类
+        document.querySelectorAll('.tab-content').forEach(tab => {
+            tab.classList.remove('active');
+        });
+        document.querySelectorAll('.tab-btn').forEach(btn => {
+            btn.classList.remove('active');
+        });
+
+        // 添加active类到当前标签页和按钮
+        document.getElementById(tabId).classList.add('active');
+        (btnElement || document.querySelector(`[onclick="switchTab('${tabId}')"]`)).classList.add('active');
+    }
+    for(let i=1; i<=100; i++) {
+        document.write(`<option value="${i}">${i}</option>`);
+    }
+    </script>
+</select>
+                        <input type="checkbox" id="role-service" onchange="calculateCommission()">
+                        <label for="role-service">客服 (10%)</label>
+                        <span class="role-commission" id="role-service-commission">0.00元</span><span class="status-text" id="role-service-status">no</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+        
+        <div class="result-column calculator">  <!-- 添加calculator类保持样式一致 -->
+            <!-- 个人总提成始终显示 -->
+            <div class="result" id="personal-total">
+                <h3>个人总提成</h3>
+                <p id="personal-total-amount">0.00 元</p>
+                <button class="add-to-summary" onclick="addToProjectSummary()">更新到汇总</button>
+            </div>
+            
+            <!-- 计算结果 -->
+            <div class="result" id="result"></div>
+            
+            <!-- 计算过程 -->
+            <div class="waterfall" id="waterfall"></div>
+        </div>  <!-- 关闭result-column -->
+    </div>  <!-- 关闭calculator-container -->
+    </div>  <!-- 关闭single-project -->
+    
+    <div id="multi-project" class="tab-content">
+        <div class="multi-project-summary">
+            <div style="display: flex; align-items: center; gap: 10px;"><h2 class="editable-title" contenteditable="true" onblur="saveSummaryTitle(this.innerText)">多项目汇总</h2></div>
+            <h2><span id="total-summary" style="margin-left: 20px; color: #4CAF50; font-weight: bold;"></span></h2>
+            <table id="project-summary-table" class="summary-table">
+                <thead>
+                    <tr>
+                        <th>项目标题</th>
+                        <th>个人总提成</th>
+                        <th>角色分配</th>
+                        <th>详细参数</th>
+                        <th>操作</th>
+                    </tr>
+                </thead>
+                <tbody>
+                </tbody>
+            </table>
+        </div>
+    </div>  <!-- 关闭multi-project -->
+</div>  <!-- 关闭tab-container -->
+
+    <!-- 在style标签中添加动画样式 -->
+    <style>
+    /* new动画效果 */
+    @keyframes newAlert {
+        0% { transform: scale(1); opacity: 0.8; }
+        50% { transform: scale(1.2); opacity: 1; }
+        100% { transform: scale(1); opacity: 0.8; }
+    }
+    .tab-btn .new {
+        position: absolute;
+        top: -8px;
+        left: -8px;
+        background: #ff5722;
+        color: white;
+        padding: 2px 6px;
+        border-radius: 10px;
+        font-size: 12px;
+        animation: newAlert 1s infinite;
+    }
+    .delete-badge {
+        position: absolute;
+        top: -8px;
+        left: -8px;
+        background: #ff5722;
+        color: white;
+        padding: 2px 6px;
+        border-radius: 10px;
+        font-size: 12px;
+        animation: newAlert 1s infinite;
+    }
+    
+    /* 标签页样式 */
+    .tab-container {
+        margin-top: 20px;
+    }
+    .tab-nav {
+        display: flex;
+        margin-bottom: 15px;
+        border-bottom: 1px solid #ddd;
+    }
+    .tab-btn {
+        position: relative;
+        padding: 10px 20px;
+        background: none;
+        border: none;
+        cursor: pointer;
+        font-size: 16px;
+        color: #666;
+    }
+    .tab-btn {
+        padding: 10px 20px;
+        background: none;
+        border: none;
+        cursor: pointer;
+        font-size: 16px;
+        color: #666;
+    }
+    .tab-btn.active {
+        color: #4CAF50;
+        border-bottom: 2px solid #4CAF50;
+    }
+    .tab-content {
+        display: none;
+    }
+    .tab-content.active {
+        display: block;
+    }
+    .multi-project-summary {
+        background-color: white;
+        padding: 20px;
+        border-radius: 8px;
+        box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+    }
+    
+    #project-summary-table {
+        width: 100%;
+        border-collapse: collapse;
+    }
+    
+    #project-summary-table th, #project-summary-table td {
+        padding: 12px 15px;
+        text-align: left;
+        border-bottom: 1px solid #e0e0e0;
+    }
+    
+    #project-summary-table th {
+        background-color: #f5f5f5;
+        font-weight: bold;
+    }
+    
+    #project-summary-table tr:nth-child(even) {
+        background-color: #f9f9f9;
+    }
+    
+    #project-summary-table tr:hover {
+        background-color: #f1f1f1;
+    }
+        .checkbox-row {
+            display: flex;
+            align-items: center;
+            margin-bottom: 8px;
+        }
+        .checkbox-row input[type="checkbox"] {
+            width: auto;
+            margin-right: 10px;
+        }
+        .role-item .checkbox-row {
+            display: flex;
+            align-items: center;
+        }
+        .role-item .checkbox-row input[type="checkbox"] {
+            width: auto;
+            margin-right: 10px;
+        }
+        .number-animation {
+            transition: all 0.5s ease-out;
+            display: inline-block;
+        }
+    .status-text {
+    font-size: 14px;
+    margin-left: 8px;
+}
+.status-text[data-status="yes"] {
+    color: #4CAF50;
+}
+.status-text[data-status="no"] {
+    color: #f44336;
+}
+</style>
+<style>
+    /* 添加 delete 动画样式 */
+    @keyframes deleteAlert {
+        0% { transform: scale(1); opacity: 0.8; }
+        50% { transform: scale(1.2); opacity: 1; }
+        100% { transform: scale(1); opacity: 0.8; }
+    }
+    .delete-alert {
+        position: absolute;
+        bottom: -8px;
+        left: -8px;
+        background: #ff5722;
+        color: white;
+        padding: 2px 6px;
+        border-radius: 10px;
+        font-size: 12px;
+        animation: deleteAlert 1s 3;
+    }
+    .tab-btn.active:hover {
+        color: white;
+    }
+    
+    /* 标签页样式 */
+    .tab-container {
+        margin-top: 20px;
+    }
+    .tab-nav {
+        display: flex;
+        margin-bottom: 15px;
+        border-bottom: 1px solid #ddd;
+    }
+    .tab-btn {
+        position: relative;
+        padding: 10px 20px;
+        background: none;
+        border: none;
+        cursor: pointer;
+        font-size: 16px;
+        color: #666;
+    }
+    .tab-btn {
+        padding: 10px 20px;
+        background: none;
+        border: none;
+        cursor: pointer;
+        font-size: 16px;
+        color: #666;
+    }
+    .tab-btn.active {
+        color: #4CAF50;
+        border-bottom: 2px solid #4CAF50;
+    }
+    .tab-content {
+        display: none;
+    }
+    .tab-content.active {
+        display: block;
+    }
+    .multi-project-summary {
+        background-color: white;
+        padding: 20px;
+        border-radius: 8px;
+        box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+    }
+    
+    #project-summary-table {
+        width: 100%;
+        border-collapse: collapse;
+    }
+    
+    #project-summary-table th, #project-summary-table td {
+        padding: 12px 15px;
+        text-align: left;
+        border-bottom: 1px solid #e0e0e0;
+    }
+    
+    #project-summary-table th {
+        background-color: #f5f5f5;
+        font-weight: bold;
+    }
+    
+    #project-summary-table tr:nth-child(even) {
+        background-color: #f9f9f9;
+    }
+    
+    #project-summary-table tr:hover {
+        background-color: #f1f1f1;
+    }
+    /* ... 其他样式保持不变 ... */
+
+    /* 新增固定定位样式 */
+    .result-column {
+        position: relative;
+    }
+    #personal-total, #result {
+        position: sticky;
+        top: 0;
+        z-index: 10;
+        background-color: white;
+        box-shadow: 0 2px 5px rgba(0,0,0,0.1);
+    }
+    #personal-total {
+        top: 0;
+    }
+    #result {
+        top: 120px; /* 根据个人总提成高度调整 */
+    }
+    .waterfall {
+        margin-top: 10px; /* 为固定区域留出空间 */
+    }
+.status-text {
+    font-size: 14px;
+    margin-left: 8px;
+}
+.status-text[data-status="yes"] {
+    color: #4CAF50;
+}
+.status-text[data-status="no"] {
+    color: #f44336;
+}
+</style>
+    <!-- 修改JavaScript部分 -->
+    <script>
+    // 切换标签页函数
+    function switchTab(tabId, btnElement) {
+        // 移除所有标签页和按钮的active类
+        document.querySelectorAll('.tab-content').forEach(tab => {
+            tab.classList.remove('active');
+        });
+        document.querySelectorAll('.tab-btn').forEach(btn => {
+            btn.classList.remove('active');
+        });
+
+        // 添加active类到当前标签页和按钮
+        document.getElementById(tabId).classList.add('active');
+        (btnElement || document.querySelector(`[onclick="switchTab('${tabId}')"]`)).classList.add('active');
+    }
+        // 页面加载时自动计算一次
+        window.onload = function() {
+    calculateCommission();
+    // 自动调整缩放比例
+    const viewportWidth = window.innerWidth || document.documentElement.clientWidth;
+    const scale = Math.min(1, viewportWidth / 800);
+    document.querySelector('meta[name="viewport"]').setAttribute('content', `width=device-width, initial-scale=${scale}, minimum-scale=${scale}, maximum-scale=${scale}, user-scalable=no`);
+};
+        
+        function calculateCommission() {
+    // 更新所有复选框状态文本
+    document.querySelectorAll('input[type="checkbox"]').forEach(checkbox => {
+        const statusElement = document.getElementById(`${checkbox.id}-status`);
+        if(statusElement) {
+            statusElement.textContent = checkbox.checked ? 'yes' : 'no';
+            statusElement.setAttribute('data-status', checkbox.checked ? 'yes' : 'no');
+        }
+    });
+            // 获取基础数据
+            const projectAmountInput = document.getElementById('project-amount').value;
+            const projectAmount = projectAmountInput === '' ? 1 : (parseFloat(projectAmountInput) || 1);
+            const productionCost = parseFloat(document.getElementById('production-cost').value) || 0;
+            
+            // 检查角色是否被选中，未选中则设置提成为0
+            const roles = ['manager', 'creative', 'director', 'camera', 'post', 'service'];
+            roles.forEach(role => {
+                if (!document.getElementById(`role-${role}`).checked) {
+                    document.getElementById(`role-${role}-commission`).textContent = '0.00元';
+                }
+            });
+            
+            if (isNaN(projectAmount) || isNaN(productionCost)) {
+                const projectInput = document.getElementById('project-amount');
+                const costInput = document.getElementById('production-cost');
+                
+                if(isNaN(projectAmount)) {
+                    projectInput.classList.add('invalid-input');
+                    setTimeout(() => projectInput.classList.remove('invalid-input'), 1000);
+                }
+                if(isNaN(productionCost)) {
+                    costInput.classList.add('invalid-input');
+                    setTimeout(() => costInput.classList.remove('invalid-input'), 1000);
+                }
+                return;
+            }
+            
+            // 计算毛利率
+            const grossMargin = (projectAmount - productionCost) / projectAmount;
+            
+            // 税务处理
+            const taxDeduction = document.getElementById('tax-deduction').checked;
+            const afterTaxAmount = taxDeduction ? projectAmount * 0.9 : projectAmount;
+            
+            // 提成基数
+            let commissionBase = afterTaxAmount - productionCost;
+            // 确保提成基数不小于0
+            commissionBase = Math.max(0, commissionBase);
+            
+            // 项目系数
+            const projectCoefficient = parseFloat(document.getElementById('project-coefficient').value);
+            
+            // 客户权重系数
+            const clientWeight = parseFloat(document.getElementById('client-weight').value);
+            
+            // 动态系数调节项
+            let dynamicCoefficient = 1.0;
+            if (document.getElementById('quality-complaint').checked) dynamicCoefficient -= 0.1;
+            if (document.getElementById('client-praise').checked) dynamicCoefficient += 0.05;
+            if (document.getElementById('additional-order').checked) dynamicCoefficient += 0.02;
+            if (document.getElementById('speed-bonus').checked) dynamicCoefficient += 0.02;
+            
+            // 预算奖惩计算
+            const budgetPenalty = (productionCost / projectAmount - 0.3) * -2;
+            document.getElementById('budget-penalty').textContent = (budgetPenalty * 100).toFixed(0) + '%';
+            dynamicCoefficient += budgetPenalty;
+            
+            // 角色总提成
+            const totalCommission = commissionBase * projectCoefficient * clientWeight * dynamicCoefficient;
+            
+            // 角色分配比例
+            const roleRatios = {
+                manager: 0.1,
+                creative: 0.25,
+                director: 0.25,
+                camera: 0.1,
+                post: 0.2,
+                service: 0.1
+            };
+            
+            // 计算个人总提成
+            let personalTotal = 0;
+            Object.keys(roleRatios).forEach(role => {
+                if (document.getElementById(`role-${role}`).checked) {
+                    let numerator = parseFloat(document.getElementById(`role-${role}-numerator`).value) || 1;
+                    let denominator = parseFloat(document.getElementById(`role-${role}-denominator`).value) || 1;
+                    const roleCommission = totalCommission * roleRatios[role] * (numerator / denominator);
+                    document.getElementById(`role-${role}-commission`).textContent = roleCommission.toFixed(2) + '元';
+            
+            // 确保分母不为零，如果为零则设置为1
+            if(denominator === 0) {
+                denominator = 1;
+                document.getElementById(`role-${role}-denominator`).value = 1;
+            }
+            
+            // 确保分子不超过分母
+            if(numerator > denominator) {
+                numerator = denominator;
+                document.getElementById(`role-${role}-numerator`).value = denominator;
+            }
+            
+            const score = numerator / denominator;
+                    personalTotal += totalCommission * roleRatios[role] * score;
+                }
+            });
+            
+            // 生成瀑布流
+            const waterfall = document.getElementById('waterfall');
+            waterfall.innerHTML = `
+                <div class="waterfall-item">
+                    <span>项目总金额</span>
+                    <span>${projectAmount.toFixed(2)} 元</span>
+                </div>
+                ${taxDeduction ? `
+                <div class="waterfall-item deduction">
+                    <span>税点扣除 (10%)</span>
+                    <span>-${(projectAmount * 0.1).toFixed(2)} 元</span>
+                </div>
+                ` : ''}
+                <div class="waterfall-item">
+                    <span>完税金额</span>
+                    <span>${afterTaxAmount.toFixed(2)} 元</span>
+                </div>
+                <div class="waterfall-item deduction">
+                    <span>制片成本</span>
+                    <span>-${productionCost.toFixed(2)} 元</span>
+                </div>
+                <div class="waterfall-item">
+                    <span>提成基数</span>
+                    <span>${commissionBase.toFixed(2)} 元</span>
+                </div>
+                <div class="waterfall-item">
+                    <span>项目系数 (${(projectCoefficient*100).toFixed(0)}%)</span>
+                    <span>${(commissionBase * projectCoefficient).toFixed(2)} 元</span>
+                </div>
+                <div class="waterfall-item">
+                    <span>客户权重 (${(clientWeight*100).toFixed(0)}%)</span>
+                    <span>${(commissionBase * projectCoefficient * clientWeight).toFixed(2)} 元</span>
+                </div>
+                <div class="waterfall-item">
+                    <span>动态系数 (${(dynamicCoefficient*100).toFixed(2)}%)</span>
+                    <span>${totalCommission.toFixed(2)} 元</span>
+                </div>
+                <div class="waterfall-item total">
+                    <span>角色总提成</span>
+                    <span>${totalCommission.toFixed(2)} 元</span>
+                </div>
+            `;
+            
+            // 显示结果
+            document.getElementById('result').innerHTML = `
+                <h3>计算结果</h3>
+                <p>毛利率: ${(grossMargin*100).toFixed(2)}%</p>
+                <p>提成基数: ${commissionBase.toFixed(2)} 元</p>
+                <p>动态系数: ${(dynamicCoefficient*100).toFixed(2)}%</p>
+                <p>角色总提成: <strong>${totalCommission.toFixed(2)} 元</strong></p>
+            `;
+            
+            // 显示个人总提成（修改为使用动画）
+            const personalTotalElement = document.getElementById('personal-total-amount');
+            animateNumberChange(personalTotalElement, personalTotal.toFixed(2));
+            
+            // 添加动画函数
+            function animateNumberChange(element, newValue) {
+                const oldValue = parseFloat(element.textContent || '0');
+                const currentValue = parseFloat(newValue);
+                const duration = 200; // 动画持续时间(ms)
+                const startTime = performance.now();
+                
+                function updateValue(timestamp) {
+                    const progress = Math.min((timestamp - startTime) / duration, 1);
+                    const value = oldValue + (currentValue - oldValue) * progress;
+                    element.textContent = value.toFixed(2) + ' 元';
+                    
+                    if (progress < 1) {
+                        requestAnimationFrame(updateValue);
+                    }
+                }
+                
+                requestAnimationFrame(updateValue);
+            }
+
+            // 修改瀑布流数字显示为动画效果
+            function createAnimatedWaterfallItem(label, value) {
+                const item = document.createElement('div');
+                item.className = 'waterfall-item';
+                item.innerHTML = `
+                    <span>${label}</span>
+                    <span class="number-animation">${value.toFixed(2)} 元</span>
+                `;
+                return item;
+            }
+
+            // 重写瀑布流生成逻辑
+            waterfall.innerHTML = '';
+            const items = [
+                { label: '项目总金额', value: projectAmount },
+                taxDeduction ? { 
+                    label: '税点扣除 (10%)', 
+                    value: -projectAmount * 0.1,
+                    className: 'deduction' 
+                } : null,
+                { label: '完税金额', value: afterTaxAmount },
+                { label: '制片成本', value: -productionCost, className: 'deduction' },
+                { label: '提成基数', value: commissionBase },
+                { label: `项目系数 (${(projectCoefficient*100).toFixed(0)}%)`, value: commissionBase * projectCoefficient },
+                { label: `客户权重 (${(clientWeight*100).toFixed(0)}%)`, value: commissionBase * projectCoefficient * clientWeight },
+                { label: `动态系数 (${(dynamicCoefficient*100).toFixed(2)}%)`, value: totalCommission },
+                { label: '角色总提成', value: totalCommission, className: 'total' }
+            ].filter(Boolean);
+
+            items.forEach(item => {
+                const element = createAnimatedWaterfallItem(item.label, item.value);
+                if (item.className) {
+                    element.classList.add(item.className);
+                }
+                waterfall.appendChild(element);
+            });
+        }
+    </script>
+</body>
+</html>

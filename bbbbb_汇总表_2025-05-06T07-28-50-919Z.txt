@@ -1,0 +1,150 @@
+项目汇总表 - bbbbb
+
+生成时间: 2025/5/6 15:28:50
+
+项目标题	个人总提成	角色分配	详细参数	操作
+1	6118.78 元元	导演 (25%): 1/2 (3399.32元)后期 (20%): 1/2 (2719.46元)	总金额: 123456.00元 | 毛利率: 99.0% | 总提成: 6118.78元	编辑删除
+2	933.07 元元	负责人 (10%): 1/1 (466.53元)摄像 (10%): 1/1 (466.53元)	总金额: 23456.00元 | 毛利率: 94.7% | 总提成: 933.06元	编辑删除
+3	955.21 元元	负责人 (10%): 1/1 (716.40元)客服 (10%): 1/3 (238.80元)	总金额: 34567.00元 | 毛利率: 96.4% | 总提成: 955.20元	编辑删除
+
+汇总金额: 8007.06元
+
+
+项目配置JSON数据:
+{
+  "1": {
+    "projectAmount": "34567",
+    "productionCost": "1234",
+    "taxDeduction": true,
+    "projectCoefficient": "0.15",
+    "clientWeight": "1",
+    "dynamicCoefficients": {
+      "qualityComplaint": false,
+      "clientPraise": true,
+      "additionalOrder": true,
+      "speedBonus": false
+    },
+    "roles": {
+      "manager": {
+        "checked": true,
+        "numerator": "1",
+        "denominator": "1"
+      },
+      "creative": {
+        "checked": false,
+        "numerator": "1",
+        "denominator": "1"
+      },
+      "director": {
+        "checked": false,
+        "numerator": "1",
+        "denominator": "2"
+      },
+      "camera": {
+        "checked": false,
+        "numerator": "1",
+        "denominator": "1"
+      },
+      "post": {
+        "checked": false,
+        "numerator": "1",
+        "denominator": "2"
+      },
+      "service": {
+        "checked": true,
+        "numerator": "1",
+        "denominator": "3"
+      }
+    }
+  },
+  "2": {
+    "projectAmount": "34567",
+    "productionCost": "1234",
+    "taxDeduction": true,
+    "projectCoefficient": "0.15",
+    "clientWeight": "1",
+    "dynamicCoefficients": {
+      "qualityComplaint": false,
+      "clientPraise": true,
+      "additionalOrder": true,
+      "speedBonus": false
+    },
+    "roles": {
+      "manager": {
+        "checked": true,
+        "numerator": "1",
+        "denominator": "1"
+      },
+      "creative": {
+        "checked": false,
+        "numerator": "1",
+        "denominator": "1"
+      },
+      "director": {
+        "checked": false,
+        "numerator": "1",
+        "denominator": "2"
+      },
+      "camera": {
+        "checked": false,
+        "numerator": "1",
+        "denominator": "1"
+      },
+      "post": {
+        "checked": false,
+        "numerator": "1",
+        "denominator": "2"
+      },
+      "service": {
+        "checked": true,
+        "numerator": "1",
+        "denominator": "3"
+      }
+    }
+  },
+  "3": {
+    "projectAmount": "34567",
+    "productionCost": "1234",
+    "taxDeduction": true,
+    "projectCoefficient": "0.15",
+    "clientWeight": "1",
+    "dynamicCoefficients": {
+      "qualityComplaint": false,
+      "clientPraise": true,
+      "additionalOrder": true,
+      "speedBonus": false
+    },
+    "roles": {
+      "manager": {
+        "checked": true,
+        "numerator": "1",
+        "denominator": "1"
+      },
+      "creative": {
+        "checked": false,
+        "numerator": "1",
+        "denominator": "1"
+      },
+      "director": {
+        "checked": false,
+        "numerator": "1",
+        "denominator": "2"
+      },
+      "camera": {
+        "checked": false,
+        "numerator": "1",
+        "denominator": "1"
+      },
+      "post": {
+        "checked": false,
+        "numerator": "1",
+        "denominator": "2"
+      },
+      "service": {
+        "checked": true,
+        "numerator": "1",
+        "denominator": "3"
+      }
+    }
+  }
+}
